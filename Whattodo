@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>오늘 뭐 먹지? 메뉴 뽑기 룰렛</title>
+  <style>
+    :root {
+      --bg: #fff7ed;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #f97316;
+      --primary-hover: #ea580c;
+      --border: #fed7aa;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      font-family: "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 460px;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 24px;
+      margin: 0 0 6px;
+    }
+
+    .subtitle {
+      text-align: center;
+      font-size: 14px;
+      color: var(--muted);
+      margin: 0 0 20px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 16px rgba(249, 115, 22, 0.08);
+      border: 1px solid var(--border);
+    }
+
+    .wheel-wrap {
+      position: relative;
+      width: 280px;
+      height: 280px;
+      margin: 12px auto 16px;
+    }
+
+    .pointer {
+      position: absolute;
+      top: -12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 12px solid transparent;
+      border-right: 12px solid transparent;
+      border-top: 22px solid #dc2626;
+      z-index: 2;
+      filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.2));
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    }
+
+    .result-box {
+      text-align: center;
+      padding: 12px;
+      border-radius: 10px;
+      background: #ffedd5;
+      color: #9a3412;
+      font-weight: 700;
+      font-size: 18px;
+      margin-bottom: 14px;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-spin {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 17px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .btn-spin:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-spin:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .add-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      padding: 10px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      font-size: 14px;
+    }
+
+    .btn-add {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 10px;
+      background: #1f2937;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .menu-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: #f3f4f6;
+      font-size: 13px;
+    }
+
+    .tag button {
+      border: none;
+      background: none;
+      color: #6b7280;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0 2px;
+    }
+
+    .tag button:hover {
+      color: #dc2626;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>오늘 뭐 먹지?</h1>
+    <p class="subtitle">메뉴를 추가하고 룰렛을 돌려보세요!</p>
+
+    <div class="card">
+      <div class="wheel-wrap">
+        <div class="pointer"></div>
+        <canvas id="wheel" width="320" height="320"></canvas>
+      </div>
+      <div class="result-box" id="result">버튼을 눌러 뽑아보세요!</div>
+      <button class="btn-spin" id="spinBtn">룰렛 돌리기</button>
+    </div>
+
+    <div class="card">
+      <div class="add-row">
+        <input type="text" id="menuInput" placeholder="예: 마라탕, 김치볶음밥..." />
+        <button class="btn-add" id="addBtn">추가</button>
+      </div>
+      <div class="menu-list" id="menuList"></div>
+    </div>
+  </div>
+
+  <script>
+    const 저장키 = "kr_food_roulette_items";
+    const 기본메뉴 = ["떡볶이", "김치볶음밥", "돈가스", "치킨", "라면", "햄버거"];
+    const 색상표 = ["#fb923c", "#facc15", "#4ade80", "#38bdf8", "#a78bfa", "#f472b6", "#fb7185", "#2dd4bf"];
+
+    let 메뉴목록 = JSON.parse(localStorage.getItem(저장키) || "null");
+    if (!Array.isArray(메뉴목록) || 메뉴목록.length === 0) {
+      메뉴목록 = [...기본메뉴];
+    }
+
+    const canvas = document.getElementById("wheel");
+    const ctx = canvas.getContext("2d");
+    const spinBtn = document.getElementById("spinBtn");
+    const resultEl = document.getElementById("result");
+    const menuInput = document.getElementById("menuInput");
+    const addBtn = document.getElementById("addBtn");
+    const menuList = document.getElementById("menuList");
+
+    let 현재각도 = 0; // 라디안
+    let 회전중 = false;
+
+    function 룰렛그리기() {
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+      const 반지름 = cx - 4;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (메뉴목록.length === 0) return;
+
+      const 조각각도 = (Math.PI * 2) / 메뉴목록.length;
+
+      메뉴목록.forEach((메뉴, i) => {
+        const 시작각 = 현재각도 + i * 조각각도;
+        const 끝각 = 시작각 + 조각각도;
+
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, 반지름, 시작각, 끝각);
+        ctx.closePath();
+        ctx.fillStyle = 색상표[i % 색상표.length];
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // 텍스트 그리기
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(시작각 + 조각각도 / 2);
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#111827";
+        ctx.font = "bold 16px 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";
+        const 표기메뉴 = 메뉴.length > 7 ? 메뉴.slice(0, 6) + "…" : 메뉴;
+        ctx.fillText(표기메뉴, 반지름 - 16, 6);
+        ctx.restore();
+      });
+
+      // 가운데 원
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.strokeStyle = "#f97316";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+
+    function 메뉴목록그리기() {
+      localStorage.setItem(저장키, JSON.stringify(메뉴목록));
+      menuList.innerHTML = "";
+      메뉴목록.forEach((메뉴, index) => {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = 메뉴;
+
+        const delBtn = document.createElement("button");
+        delBtn.textContent = "×";
+        delBtn.addEventListener("click", () => {
+          if (메뉴목록.length <= 2) {
+            alert("룰렛을 돌리려면 최소 2개의 메뉴가 필요해요!");
+            return;
+          }
+          메뉴목록.splice(index, 1);
+          메뉴목록그리기();
+          룰렛그리기();
+        });
+
+        tag.appendChild(delBtn);
+        menuList.appendChild(tag);
+      });
+    }
+
+    function 메뉴추가() {
+      const 값 = menuInput.value.trim();
+      if (!값) return;
+      메뉴목록.push(값);
+      menuInput.value = "";
+      메뉴목록그리기();
+      룰렛그리기();
+    }
+
+    addBtn.addEventListener("click", 메뉴추가);
+    menuInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") 메뉴추가();
+    });
+
+    spinBtn.addEventListener("click", () => {
+      if (회전중 || 메뉴목록.length < 2) return;
+      회전중 = true;
+      spinBtn.disabled = true;
+      resultEl.textContent = "돌아가는 중... 두근두근!";
+
+      const 추가회전 = Math.PI * 2 * (5 + Math.random() * 4);
+      const 시작각도 = 현재각도;
+      const 목표각도 = 시작각도 + 추가회전;
+      const 걸리는시간 = 3200;
+      const 시작시간 = performance.now();
+
+      function 애니메이션(현재시간) {
+        const 진행률 = Math.min((현재시간 - 시작시간) / 걸리는시간, 1);
+        const 이징 = 1 - Math.pow(1 - 진행률, 3); // 점점 느려지는 효과
+        현재각도 = 시작각도 + (목표각도 - 시작각도) * 이징;
+        룰렛그리기();
+
+        if (진행률 < 1) {
+          requestAnimationFrame(애니메이션);
+        } else {
+          회전중 = false;
+          spinBtn.disabled = false;
+
+          // 위쪽 화살표(-90도 = 3π/2)가 가리키는 조각 계산
+          const 조각각도 = (Math.PI * 2) / 메뉴목록.length;
+          const 정규화각도 = ((Math.PI * 1.5 - (현재각도 % (Math.PI * 2))) + Math.PI * 2) % (Math.PI * 2);
+          const 당첨번호 = Math.floor(정규화각도 / 조각각도) % 메뉴목록.length;
+          resultEl.textContent = `오늘의 선택: ${메뉴목록[당첨번호]}!`;
+        }
+      }
+
+      requestAnimationFrame(애니메이션);
+    });
+
+    메뉴목록그리기();
+    룰렛그리기();
+  </script>
+</body>
+</html>
